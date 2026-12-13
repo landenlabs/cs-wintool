@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Plain net11.0 (not net11.0-windows): dotnet tool packaging rejects OS-specific TFMs.
+         The assembly is marked [SupportedOSPlatform("windows")] in AssemblyInfo.cs instead. -->
+    <TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>WinTool</RootNamespace>
+    <AssemblyName>wintool</AssemblyName>
+    <Version>0.1.0</Version>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>wintool</ToolCommandName>
+    <PackageId>WinTool</PackageId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- MSBuild assemblies are loaded at runtime from the installed .NET SDK via MSBuildLocator,
+         so they must not be copied to the output (ExcludeAssets=runtime). Keep these versions
+         at or below the oldest SDK MSBuild you expect to run against. -->
+    <PackageReference Include="Microsoft.Build" Version="18.12.2" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Framework" Version="18.12.2" ExcludeAssets="runtime" />
+    <PackageReference Include="Microsoft.Build.Locator" Version="1.11.2" />
+    <PackageReference Include="Microsoft.VisualStudio.SolutionPersistence" Version="1.0.52" />
+    <PackageReference Include="System.CommandLine" Version="2.0.16" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="11.0.1" />
+  </ItemGroup>
+
+</Project>

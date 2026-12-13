@@ -1,0 +1,144 @@
+name: Publish Windows builds and MSIX packages
+
+# Push a version tag to build and release, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+# The tag should match <Version> in src/WinTool/WinTool.csproj (the build fails if it doesn't).
+# "Run workflow" (workflow_dispatch) builds the same artifacts without creating a release.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  publish-win:
+    runs-on: windows-latest
+    permissions:
+      contents: write   # required to create the release and upload assets
+    # Code-signing secrets (optional). Add these in the repo Settings > Secrets:
+    #   CODE_SIGN_PFX_BASE64 - base64 of your code-signing .pfx  (certutil -encode / [Convert]::ToBase64String)
+    #   CODE_SIGN_PASSWORD   - the .pfx password
+    # When CODE_SIGN_PFX_BASE64 is empty the Sign step is skipped and the exes ship unsigned.
+    env:
+      CODE_SIGN_PFX_BASE64: ${{ secrets.CODE_SIGN_PFX_BASE64 }}
+      CODE_SIGN_PASSWORD: ${{ secrets.CODE_SIGN_PASSWORD }}
+      TIMESTAMP_URL: http://timestamp.digicert.com
+      PROJECT: src/WinTool/WinTool.csproj
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Select-Xml -Path $env:PROJECT -XPath '//Project/PropertyGroup/Version').Node.InnerText
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $env:GITHUB_REF_NAME does not match csproj Version $version (expected v$version)."
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Version: $version"
+
+      - name: Restore
+        run: dotnet restore ${{ env.PROJECT }}
+
+      # Self-contained single file: no .NET runtime needed to run it. Not trimmed, because MSBuild
+      # (used by `vs scan`) is loaded from the installed SDK at runtime and relies on reflection.
+      - name: Publish (x64 + arm64 self-contained single file)
+        shell: pwsh
+        run: |
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish $env:PROJECT -c Release -r $rid --self-contained true `
+              -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=false `
+              -p:DebugType=none -p:DebugSymbols=false -o "./artifacts/$rid"
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $rid." }
+          }
+
+      - name: Smoke test (x64)
+        shell: pwsh
+        run: |
+          ./artifacts/win-x64/wintool.exe --help
+          if ($LASTEXITCODE -ne 0) { throw "wintool --help failed (exit $LASTEXITCODE)." }
+          ./artifacts/win-x64/wintool.exe vs scan samples/demo
+          if ($LASTEXITCODE -ne 0) { throw "wintool vs scan failed (exit $LASTEXITCODE)." }
+
+      - name: Locate Windows SDK tools (makeappx, signtool)
+        # The SDK is installed on windows-latest but its bin folder is not on PATH.
+        shell: pwsh
+        run: |
+          $root = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $bin = Get-ChildItem $root -Directory | Where-Object { $_.Name -match '^10\.' } |
+            Sort-Object { [version]$_.Name } -Descending |
+            ForEach-Object { Join-Path $_.FullName 'x64' } |
+            Where-Object { Test-Path (Join-Path $_ 'makeappx.exe') } | Select-Object -First 1
+          if (-not $bin) { throw "Windows SDK makeappx.exe not found under $root." }
+          Write-Host "Windows SDK tools: $bin"
+          Add-Content $env:GITHUB_PATH $bin
+
+      - name: Sign published exes
+        if: ${{ env.CODE_SIGN_PFX_BASE64 != '' }}
+        shell: pwsh
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CODE_SIGN_PFX_BASE64))
+          try {
+            foreach ($exe in './artifacts/win-x64/wintool.exe', './artifacts/win-arm64/wintool.exe') {
+              & signtool.exe sign /fd SHA256 /f $pfx /p $env:CODE_SIGN_PASSWORD /tr $env:TIMESTAMP_URL /td SHA256 $exe
+              if ($LASTEXITCODE -ne 0) { throw "signtool sign failed (exit $LASTEXITCODE) for $exe." }
+            }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Create portable zips and release exe names
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            $exe = "./artifacts/win-$arch/wintool.exe"
+            Compress-Archive -Path $exe, ./LICENSE -DestinationPath "./artifacts/wintool-win-$arch-portable.zip" -Force
+            Copy-Item $exe "./artifacts/wintool-$arch.exe"
+          }
+
+      - name: Create MSIX packages (x64 + arm64, for Microsoft Store upload)
+        # Unsigned on purpose: the Store re-signs MSIX packages with Microsoft's certificate, and a
+        # package signed with any other cert would have to match the Store-assigned Publisher anyway.
+        # Upload both artifacts/msix/WinTool-<ver>-<arch>.msix directly in Partner Center.
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: ./.github/packaging/make-msix.ps1 -ArtifactsDir ./artifacts -Version ${{ steps.version.outputs.version }}
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wintool-${{ steps.version.outputs.version }}
+          path: |
+            ./artifacts/wintool-*.exe
+            ./artifacts/*.zip
+            ./artifacts/msix/*.msix
+
+      - name: Create GitHub Release and upload assets
+        if: ${{ github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body: Release ${{ github.ref_name }}
+          draft: false
+          prerelease: false
+          files: |
+            ./artifacts/wintool-x64.exe
+            ./artifacts/wintool-arm64.exe
+            ./artifacts/wintool-win-x64-portable.zip
+            ./artifacts/wintool-win-arm64-portable.zip
+            ./artifacts/msix/*.msix

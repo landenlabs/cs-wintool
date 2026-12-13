@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSIX manifest template. make-msix.ps1 substitutes the {TOKENS}:
+    {VERSION}                - csproj <Version> + ".0"  (MSIX needs 4 parts)
+    {ARCH}                   - x64 or arm64 (one package per architecture)
+    {IDENTITY_NAME}          - Partner Center > Product identity > Package/Identity/Name
+    {PUBLISHER}              - Partner Center > Product identity > Package/Identity/Publisher (CN=...)
+    {PUBLISHER_DISPLAY_NAME} - Partner Center > Product identity > Package/Properties/PublisherDisplayName
+  The three identity values come from repo Variables (Settings > Secrets and variables > Actions >
+  Variables: MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_DISPLAY_NAME), or from environment
+  variables of the same name for a local build.bat run. They MUST match what Partner Center shows,
+  or the Store upload is rejected.
+
+  wintool is a console app, so the package registers an App Execution Alias: after install,
+  typing `wintool` in any terminal runs it. AppListEntry="none" keeps it off the Start menu,
+  where launching it would just flash a console window and exit.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
+  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap5 desktop4 rescap">
+  <Identity Name="{IDENTITY_NAME}" Publisher="{PUBLISHER}" Version="{VERSION}" ProcessorArchitecture="{ARCH}" />
+  <Properties>
+    <DisplayName>WinTool</DisplayName>
+    <PublisherDisplayName>{PUBLISHER_DISPLAY_NAME}</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Command-line inspection of Visual Studio solutions and the Windows environment.</Description>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <!-- SupportsMultipleInstances is required for a console alias (and lets several terminals run it at once). -->
+    <Application Id="WinTool" Executable="wintool.exe" EntryPoint="Windows.FullTrustApplication"
+      desktop4:SupportsMultipleInstances="true">
+      <uap:VisualElements
+        DisplayName="WinTool"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        BackgroundColor="transparent"
+        AppListEntry="none"
+        Description="Command-line inspection of Visual Studio solutions and the Windows environment.">
+        <uap:DefaultTile ShortName="WinTool" Wide310x150Logo="Assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="wintool.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="wintool.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

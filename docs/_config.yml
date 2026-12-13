@@ -1,0 +1,7 @@
+# GitHub Pages (Jekyll) config for the docs/ site.
+# Enable it in: repo Settings > Pages > Build and deployment > Source: "Deploy from a branch",
+# Branch: main, Folder: /docs.
+# The privacy policy is then served at https://landenlabs.github.io/cs-wintool/privacy.html
+title: WinTool
+description: Command-line inspection of Visual Studio solutions and the Windows environment.
+theme: jekyll-theme-minimal
