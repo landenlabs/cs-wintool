@@ -8,6 +8,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LegacyApp", "LegacyApp\Lega
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "NativeLib", "NativeLib\NativeLib.vcxproj", "{1B6C1E2A-0001-4000-8000-000000000003}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "WidgetApp", "sdk\WidgetApp\WidgetApp.csproj", "{1B6C1E2A-0001-4000-8000-000000000005}"
+EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Missing", "Missing\Missing.csproj", "{1B6C1E2A-0001-4000-8000-000000000004}"
 EndProject
 Global

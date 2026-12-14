@@ -52,6 +52,34 @@ internal static class ScanReport
                 maxColumnWidth: 40);
         }
 
+        var deployed = result.Projects.Where(p => p.Deployments.Count > 0).ToList();
+        if (deployed.Count > 0)
+        {
+            ConsoleOut.Heading($"Publish / run mode ({deployed.Count} executable project(s))");
+            Table.Write(
+                ["Project", "Publish Via", "Layout", "Runtime", "Extracts At Run", "Settings"],
+                deployed.SelectMany(p => p.Deployments.Select(d => new[]
+                {
+                    p.Name,
+                    d.Source,
+                    d.Layout,
+                    d.Runtime,
+                    d.Extracts,
+                    string.Join(" ", d.Settings.Select(kv => $"{DeploymentAnalyzer.Label(kv.Key)}={kv.Value}")),
+                })),
+                maxColumnWidth: 40);
+
+            var notes = deployed
+                .SelectMany(p => p.Deployments.SelectMany(d => d.Notes.Select(n => (p.Name, d.Source, Note: n))))
+                .GroupBy(x => (x.Name, x.Note))
+                .ToList();
+            foreach (var group in notes)
+            {
+                var sources = string.Join(", ", group.Select(x => x.Source));
+                ConsoleOut.Warn($"  {group.Key.Name} [{sources}]: {group.Key.Note}");
+            }
+        }
+
         var tfmCounts = result.Projects
             .SelectMany(p => p.TargetFrameworks.DefaultIfEmpty("(none)"))
             .GroupBy(t => t, StringComparer.OrdinalIgnoreCase)

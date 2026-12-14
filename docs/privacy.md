@@ -29,8 +29,9 @@ WinTool reads information only when you run a command, and only for that command
 administrator rights; a few results are more complete when you run it elevated.
 
 - **`vs scan`** reads the solution (`.sln`, `.slnx`) and project files (`.csproj`, `.vcxproj`, ...)
-  in the folder you give it, plus related files such as `Directory.Build.props`, `AssemblyInfo.cs`
-  and `.rc` files. By default it evaluates .NET projects with MSBuild from your installed .NET SDK,
+  in the folder you give it, plus related files such as `Directory.Build.props`, `AssemblyInfo.cs`,
+  `.rc` files, publish profiles (`.pubxml`), `packages.config`, and build scripts and CI workflows (`.bat`, `.cmd`,
+  `.ps1`, `.sh`, `.yml`) in that folder and in the projects' parent folders up to the repository root. By default it evaluates .NET projects with MSBuild from your installed .NET SDK,
   which also reads the SDK's own files, your NuGet package cache and environment variables that
   MSBuild uses.
 - **`env`** reads your environment variables (Process, User and Machine), your user name, and

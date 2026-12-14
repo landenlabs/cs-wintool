@@ -16,7 +16,7 @@ internal static class ProjectEvaluator
         Environment.GetEnvironmentVariable("NUGET_PACKAGES")
         ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
 
-    public static (Dictionary<string, string> Values, Dictionary<string, string> Sources) Evaluate(
+    public static (Dictionary<string, string> Values, Dictionary<string, string> Sources, List<string> CopiedContent) Evaluate(
         string path, IReadOnlyCollection<string> propertyNames)
     {
         _collection ??= new ProjectCollection();
@@ -56,7 +56,16 @@ internal static class ProjectEvaluator
                     sources[name] = source;
                 }
             }
-            return (values, sources);
+            // Content/None files copied next to the app. In a single-file publish these are bundled into
+            // the exe (unless ExcludeFromSingleFile=true), so code that opens them by path breaks.
+            var copied = project.GetItems("Content").Concat(project.GetItems("None"))
+                .Where(i => RawProject.IsCopied(i.GetMetadataValue("CopyToOutputDirectory"))
+                            || RawProject.IsCopied(i.GetMetadataValue("CopyToPublishDirectory")))
+                .Where(i => !string.Equals(i.GetMetadataValue("ExcludeFromSingleFile"), "true", StringComparison.OrdinalIgnoreCase))
+                .Select(i => i.EvaluatedInclude)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            return (values, sources, copied);
         }
         finally
         {

@@ -69,6 +69,36 @@ VS version and project count. For each project it lists:
 It also prints a count of projects per target framework, and flags solutions that reference missing projects and
 projects that no solution references.
 
+**Publish / run mode.** For each executable project, the scan reports whether a publish produces a **single exe** or a
+**folder of files**, and whether the exe **runs in place** or **expands files to `%TEMP%\.net`** at startup.
+It lists one row per publish route:
+
+| Publish Via | Settings come from |
+| --- | --- |
+| `project` | The project and `Directory.Build.props` (a plain `dotnet publish`) |
+| `Name.pubxml` | The project plus the Visual Studio publish profile in `Properties\PublishProfiles` |
+| `build.bat:55` | The project plus the `-p:` / `--self-contained` / `-r` switches on that `dotnet publish` (or `msbuild -t:Publish`) line |
+
+Scripts (`.bat`, `.cmd`, `.ps1`, `.sh`, `.yml`) are searched under the scan root and in the project's parent folders
+up to the git root (including `.github\workflows`). A script counts when it names the project or one of its solutions,
+or when it sits in the project folder.
+
+The verdict comes from these MSBuild properties ([Microsoft docs](https://learn.microsoft.com/dotnet/core/deploying/single-file/overview)):
+
+| Setting | Effect |
+| --- | --- |
+| `PublishAot=true` | One native exe; nothing is extracted |
+| `PublishSingleFile=true` | Managed DLLs are bundled and loaded from memory. Native DLLs stay beside the exe; for self-contained WPF these are the five `*_cor3.dll` files |
+| `+ IncludeNativeLibrariesForSelfExtract=true` | Native DLLs are bundled too and extracted to `%TEMP%\.net` on first run |
+| `+ IncludeAllContentForSelfExtract=true` | Everything, including managed DLLs and content files, is extracted to `%TEMP%\.net` before the app starts. This is a .NET Core 3.1 compatibility mode, and temp cleanup can delete the files |
+| `SelfContained` | `self-contained`, or `needs .NET runtime` installed |
+| none of the above | A folder with the exe and its DLLs |
+
+It warns when a single-file publish bundles `Content`/`None` files marked `CopyToOutputDirectory`. Those files are
+not on disk at run time, so code that opens them by path fails. Load them as `<Resource>`/`<EmbeddedResource>`, or set
+`ExcludeFromSingleFile=true` on them. Legacy .NET Framework exes are reported as a folder; with Costura.Fody they are
+reported as a single exe. C++ exes report whether the CRT is linked statically (`/MT`) or needs the VC++ runtime (`/MD`).
+
 By default, .NET projects are **evaluated with MSBuild** from the installed .NET SDK (via `Microsoft.Build.Locator`),
 so values from `Directory.Build.props`, imports, conditions and SDK defaults are correct. `--no-eval` reads the XML
 only. It is faster, but it ignores imports other than the nearest `Directory.Build.props`. C++ projects always use
@@ -176,7 +206,9 @@ dotnet run --project src\WinTool -- <command> [options]
 ```
 
 `samples/demo/` is a small test tree for `vs scan`. It covers `Directory.Build.props` inheritance, a legacy
-.NET Framework project, a C++ project, a missing project and an orphan project:
+.NET Framework project, a C++ project, a missing project, an orphan project, and a WPF app (`sdk/WidgetApp`) that
+publishes as a folder, as a single exe through its publish profile, and as a self-extracting exe through its
+`build.bat`:
 
 ```powershell
 dotnet run --project src\WinTool -- vs scan samples\demo

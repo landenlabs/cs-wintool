@@ -8,10 +8,11 @@ internal static class FileFinder
         "bin", "obj", ".git", ".vs", ".vscode", ".idea", "node_modules", "packages", "TestResults", "artifacts",
     };
 
-    public static (List<string> Solutions, List<string> Projects) Find(string root)
+    public static (List<string> Solutions, List<string> Projects, List<string> Scripts) Find(string root)
     {
         var solutions = new List<string>();
         var projects = new List<string>();
+        var scripts = new List<string>();
         var options = new EnumerationOptions
         {
             IgnoreInaccessible = true,
@@ -37,6 +38,10 @@ internal static class FileFinder
                     {
                         projects.Add(file);
                     }
+                    else if (PublishScripts.IsScript(file))
+                    {
+                        scripts.Add(file);
+                    }
                 }
 
                 foreach (var sub in Directory.EnumerateDirectories(dir, "*", options))
@@ -58,7 +63,8 @@ internal static class FileFinder
 
         solutions.Sort(StringComparer.OrdinalIgnoreCase);
         projects.Sort(StringComparer.OrdinalIgnoreCase);
-        return (solutions, projects);
+        scripts.Sort(StringComparer.OrdinalIgnoreCase);
+        return (solutions, projects, scripts);
     }
 
     private static bool IsSolution(string ext) =>

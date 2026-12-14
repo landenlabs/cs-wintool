@@ -36,7 +36,7 @@ internal static class VsCommand
             return 2;
         }
 
-        var (solutionFiles, projectFiles) = FileFinder.Find(root.FullName);
+        var (solutionFiles, projectFiles, scriptFiles) = FileFinder.Find(root.FullName);
 
         var solutions = new List<SolutionInfo>();
         foreach (var file in solutionFiles)
@@ -47,6 +47,7 @@ internal static class VsCommand
         // Project -> solutions that reference it. Projects referenced from outside the scanned
         // tree are included too, so each solution's full project list is covered.
         var membership = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        var solutionPaths = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         var projectPaths = new SortedSet<string>(projectFiles, StringComparer.OrdinalIgnoreCase);
         foreach (var solution in solutions)
         {
@@ -55,8 +56,10 @@ internal static class VsCommand
                 if (!membership.TryGetValue(reference.Path, out var list))
                 {
                     membership[reference.Path] = list = [];
+                    solutionPaths[reference.Path] = [];
                 }
                 list.Add(solution.Name);
+                solutionPaths[reference.Path].Add(solution.Path);
                 if (reference.Exists)
                 {
                     projectPaths.Add(reference.Path);
@@ -66,9 +69,12 @@ internal static class VsCommand
 
         string? msbuildNote = null;
         var useEvaluation = !noEval && MsBuildHost.TryRegister(out msbuildNote);
-        var inspector = new ProjectInspector(useEvaluation);
+        var inspector = new ProjectInspector(useEvaluation, new PublishScripts(root.FullName, scriptFiles));
         var projects = projectPaths
-            .Select(p => inspector.Inspect(p, membership.TryGetValue(p, out var l) ? l : []))
+            .Select(p => inspector.Inspect(
+                p,
+                membership.TryGetValue(p, out var l) ? l : [],
+                solutionPaths.TryGetValue(p, out var s) ? s : []))
             .ToList();
 
         var result = new ScanResult(root.FullName, useEvaluation ? msbuildNote : null, solutions, projects);

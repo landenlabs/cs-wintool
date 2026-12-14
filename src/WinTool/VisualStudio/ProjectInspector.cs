@@ -3,16 +3,17 @@ using System.Text.RegularExpressions;
 
 namespace WinTool.VisualStudio;
 
-internal sealed partial class ProjectInspector(bool useEvaluation)
+internal sealed partial class ProjectInspector(bool useEvaluation, PublishScripts scripts)
 {
     private static readonly string[] PropertyNames =
     [
         "TargetFramework", "TargetFrameworks", "TargetFrameworkVersion", "TargetFrameworkIdentifier",
         "OutputType", "ConfigurationType", "Version", "AssemblyVersion", "FileVersion",
         "PlatformToolset", "WindowsTargetPlatformVersion",
+        .. DeploymentAnalyzer.PropertyNames,
     ];
 
-    public ProjectInfo Inspect(string path, IReadOnlyList<string> solutions)
+    public ProjectInfo Inspect(string path, IReadOnlyList<string> solutions, IReadOnlyCollection<string> solutionPaths)
     {
         var name = Path.GetFileNameWithoutExtension(path);
         var isCpp = path.EndsWith(".vcxproj", StringComparison.OrdinalIgnoreCase);
@@ -21,6 +22,7 @@ internal sealed partial class ProjectInspector(bool useEvaluation)
 
         Dictionary<string, string>? values = null;
         Dictionary<string, string>? sources = null;
+        List<string>? copiedContent = null;
         string evaluation;
         string? error = raw.Error;
 
@@ -42,7 +44,7 @@ internal sealed partial class ProjectInspector(bool useEvaluation)
         {
             try
             {
-                (values, sources) = EvaluateIsolated(path);
+                (values, sources, copiedContent) = EvaluateIsolated(path);
                 evaluation = "msbuild";
             }
             catch (Exception ex)
@@ -81,6 +83,12 @@ internal sealed partial class ProjectInspector(bool useEvaluation)
             }
         }
 
+        var outputType = Get(isCpp ? "ConfigurationType" : "OutputType");
+        var deployments = raw.Error is null && File.Exists(path)
+            ? DeploymentAnalyzer.Analyze(path, kind, outputType, tfms, Get, copiedContent ?? raw.CopiedContent, raw,
+                isCpp || kind == "Legacy" ? [] : scripts.For(path, solutionPaths))
+            : [];
+
         return new ProjectInfo(
             Name: name,
             Path: path,
@@ -90,18 +98,19 @@ internal sealed partial class ProjectInspector(bool useEvaluation)
             VersionSource: versionSource,
             TargetFrameworks: tfms,
             TargetFrameworkSource: tfmProperty is null ? null : SourceOf(tfmProperty),
-            OutputType: Get(isCpp ? "ConfigurationType" : "OutputType"),
+            OutputType: outputType,
             PlatformToolset: Get("PlatformToolset"),
             WindowsSdkVersion: Get("WindowsTargetPlatformVersion"),
             Evaluation: evaluation,
             Solutions: solutions,
+            Deployments: deployments,
             Error: error);
     }
 
     // Separate, non-inlined method so Microsoft.Build types are only loaded when evaluation
     // is actually used (after MSBuildLocator registration).
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private static (Dictionary<string, string>, Dictionary<string, string>) EvaluateIsolated(string path) =>
+    private static (Dictionary<string, string>, Dictionary<string, string>, List<string>) EvaluateIsolated(string path) =>
         ProjectEvaluator.Evaluate(path, PropertyNames);
 
     private static List<string> SplitList(string? value) =>

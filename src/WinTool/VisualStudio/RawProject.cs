@@ -18,6 +18,15 @@ internal sealed class RawProject
     public string? DirectoryBuildProps { get; private set; }
     public string? Error { get; private set; }
 
+    /// <summary>Content/None items copied to the output or publish folder (literal Include/Update, project file only).</summary>
+    public List<string> CopiedContent { get; } = [];
+
+    /// <summary>C++ <c>RuntimeLibrary</c> values from every configuration (MultiThreaded = /MT, MultiThreadedDLL = /MD, ...).</summary>
+    public List<string> RuntimeLibraries { get; } = [];
+
+    /// <summary>Costura.Fody (merges dependency DLLs into the exe) is referenced by the project or packages.config.</summary>
+    public bool UsesCostura { get; private set; }
+
     public static RawProject Read(string path, IReadOnlyCollection<string> propertyNames)
     {
         var raw = new RawProject();
@@ -37,6 +46,18 @@ internal sealed class RawProject
             raw.IsSdkStyle = sdks.Count > 0;
             raw.Sdk = sdks.Count > 0 ? string.Join("; ", sdks.Distinct(StringComparer.OrdinalIgnoreCase)) : null;
             Collect(root, propertyNames, raw._projectValues);
+            CollectCopiedContent(root, raw.CopiedContent);
+            raw.RuntimeLibraries.AddRange(root.Descendants()
+                .Where(e => e.Name.LocalName == "RuntimeLibrary")
+                .Select(e => e.Value.Trim())
+                .Where(v => v.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+            var packagesConfig = Path.Combine(Path.GetDirectoryName(path)!, "packages.config");
+            raw.UsesCostura = root.Descendants().Any(e =>
+                                  e.Name.LocalName is "PackageReference" or "Reference"
+                                  && (e.Attribute("Include")?.Value.StartsWith("Costura", StringComparison.OrdinalIgnoreCase) ?? false))
+                              || (File.Exists(packagesConfig)
+                                  && File.ReadAllText(packagesConfig).Contains("\"Costura", StringComparison.OrdinalIgnoreCase));
 
             raw.DirectoryBuildProps = FindUpwards(Path.GetDirectoryName(path)!, "Directory.Build.props");
             if (raw.DirectoryBuildProps is not null)
@@ -120,6 +141,33 @@ internal sealed class RawProject
             }
         }
     }
+
+    private static void CollectCopiedContent(XElement root, List<string> into)
+    {
+        string? Meta(XElement item, string name) =>
+            item.Attribute(name)?.Value
+            ?? item.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
+
+        foreach (var item in root.Elements().Where(e => e.Name.LocalName == "ItemGroup").Elements())
+        {
+            if (item.Name.LocalName is not ("Content" or "None"))
+            {
+                continue;
+            }
+            var spec = item.Attribute("Include")?.Value ?? item.Attribute("Update")?.Value;
+            if (string.IsNullOrWhiteSpace(spec)
+                || !(IsCopied(Meta(item, "CopyToOutputDirectory")) || IsCopied(Meta(item, "CopyToPublishDirectory")))
+                || string.Equals(Meta(item, "ExcludeFromSingleFile")?.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            into.AddRange(spec.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+    }
+
+    /// <summary>CopyToOutputDirectory / CopyToPublishDirectory values that copy the file.</summary>
+    public static bool IsCopied(string? value) =>
+        value?.Trim() is { Length: > 0 } v && !v.Equals("Never", StringComparison.OrdinalIgnoreCase);
 
     private static string? FindUpwards(string startDir, string fileName)
     {

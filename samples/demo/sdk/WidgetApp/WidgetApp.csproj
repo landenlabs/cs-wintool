@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Publish/run-mode sample: a WPF app that is a folder publish by default, a single exe with native
+       DLLs beside it via the publish profile, and a self-extracting single exe via build.bat. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Copied next to the exe: in a single-file publish this ends up inside the exe instead. -->
+    <Content Include="Assets\intro.mp4" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="Assets\logo.png" />
+  </ItemGroup>
+</Project>

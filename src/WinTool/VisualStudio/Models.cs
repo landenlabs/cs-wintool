@@ -32,4 +32,17 @@ internal sealed record ProjectInfo(
     string? WindowsSdkVersion,
     string Evaluation,
     IReadOnlyList<string> Solutions,
+    IReadOnlyList<DeploymentInfo> Deployments,
     string? Error);
+
+/// <summary>
+/// How an executable project is laid out and run when published one particular way.
+/// <see cref="Source"/> is "project" (plain <c>dotnet publish</c>), a publish profile, or a script line.
+/// </summary>
+internal sealed record DeploymentInfo(
+    string Source,
+    string Layout,
+    string Runtime,
+    string Extracts,
+    IReadOnlyDictionary<string, string> Settings,
+    IReadOnlyList<string> Notes);
