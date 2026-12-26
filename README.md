@@ -35,17 +35,29 @@ Every command is read-only. Each one prints a table by default, or JSON with `--
 
 | Command | What it shows |
 | --- | --- |
+| [`--latest`](#wintool---latest) | Active Visual Studio Community tools compared with the latest published versions |
 | [`vs scan`](#wintool-vs-scan) | Solutions and projects under a folder: kind, version, TFMs and their source, C++ toolset, SDK; missing and orphan projects |
 | [`env`](#wintool-env) | Environment variables split into list entries, with duplicate detection and `PATH` existence / write-access checks |
 | [`startup`](#wintool-startup) | Run / RunOnce keys, Startup folders and logon/boot scheduled tasks, with Enabled/Disabled state |
 | [`services`](#wintool-services) | Running (or all) services with start type, account and image path |
 | [`apps`](#wintool-apps) | MSIX/Store packages with more than one installed version, and which ones are safe to remove |
 
-Global option: `--json` works with every command and emits JSON instead of tables.
+Global option: `--json` works with every command and emits JSON instead of tables. `--latest` checks Microsoft's current
+stable Visual Studio release channel.
 
 ---
 
 ## Commands
+
+### `wintool --latest`
+
+```
+wintool --latest [--json]
+```
+
+Compares the newest installed Visual Studio Community toolchain with the latest versions published in Microsoft's stable
+Visual Studio release channel: Visual Studio, MSBuild, Platform Toolset, MSVC Build Toolset, and Windows SDK. It requires
+an internet connection to check the latest release.
 
 ### `wintool vs scan`
 
